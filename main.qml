@@ -81,11 +81,11 @@ Window {
     // ---------- Guardado ----------
     function leerLista(s) { try { const l = JSON.parse(s); return l instanceof Array ? l : [] } catch (e) { return [] } }
     function guardada(r) {
-        return leerLista(cfg.guardadas).find(function(g) { return g.palabra === r.palabra && g.esFrase === r.esFrase }) || null
+        return leerLista(cfg.guardadas).find(function(g) { return g.v === r.v && g.palabra === r.palabra && g.esFrase === r.esFrase }) || null
     }
     function guardar(r) {
         if (r.enlace || P.huboError(r)) return
-        const l = leerLista(cfg.guardadas).filter(function(g) { return g.palabra !== r.palabra || g.esFrase !== r.esFrase })
+        const l = leerLista(cfg.guardadas).filter(function(g) { return g.v === r.v && (g.palabra !== r.palabra || g.esFrase !== r.esFrase) })
         l.unshift(r)
         cfg.guardadas = JSON.stringify(l.slice(0, 60))
     }
@@ -312,7 +312,7 @@ Window {
                 spacing: app.fs * 0.6
                 property var historial: app.leerLista(cfg.historial)
                 Texto { width: parent.width; text: "PALABRAS"; color: app.cAcento; font.pixelSize: app.fs * 1.4; Accessible.role: Accessible.Heading }
-                Texto { width: parent.width; text: "Escribí una palabra o una frase para conocer su explicación epistemológica, la RAE u otro idioma, y su número." }
+                Texto { width: parent.width; text: "Escribí una palabra o una frase para conocer su número, su explicación epistemológica, la RAE u otro idioma, y cómo se pronuncia si existe en inglés." }
                 Texto { visible: inicio.historial.length > 0; width: parent.width; text: "ÚLTIMAS BÚSQUEDAS"; color: app.cAcento }
                 Repeater {
                     model: inicio.historial
@@ -335,7 +335,7 @@ Window {
                     width: parent.width
                     color: "#c8c8c8"
                     font.pixelSize: app.fs * 0.8
-                    text: "Fuentes: RAE (por rae-api.com, no oficial), Wikcionario y Wikipedia (CC BY-SA), traducciones de MyMemory. La numerología es una tradición simbólica, no una ciencia."
+                    text: "Fuentes: RAE (por rae-api.com, no oficial), Wikcionario, Wikipedia y Free Dictionary API (CC BY-SA), traducciones de MyMemory. La numerología es una tradición simbólica, no una ciencia."
                 }
             }
 
@@ -371,7 +371,7 @@ Window {
                 }
                 Texto {
                     width: parent.width
-                    text: app.actual ? app.actual.palabra : ""
+                    text: app.actual ? (app.cambios, app.actual.titulo || app.actual.palabra) : ""
                     font.pixelSize: app.fs * 1.5
                     Accessible.role: Accessible.Heading
                 }

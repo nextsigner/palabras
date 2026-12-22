@@ -1,5 +1,6 @@
 .pragma library
 .import "datos.js" as D
+.import "nombres.js" as N
 // Motor de Palabras: consultas, lectura de las respuestas, numerología y armado
 // del texto. No toca la pantalla: main.qml le pasa la función que pide por internet,
 // pedir(url, function(estadoHttp, texto)); estado 0 = sin conexión.
@@ -8,12 +9,18 @@ var RAE = "https://rae-api.com/api/words/"
 var WIKC = "https://es.wiktionary.org/w/api.php"
 var WIKI = "https://es.wikipedia.org/w/api.php"
 var WIKC_EN = "https://en.wiktionary.org/api/rest_v1/page/definition/"
+var INGLES = "https://api.dictionaryapi.dev/api/v2/entries/en/"
+var WIKC_EN_TEXTO = "https://en.wiktionary.org/w/api.php"
 var TRAD = "https://api.mymemory.translated.net/get"
 
 // ---------- Texto ----------
 function sinTildes(s) {
     // Quita tildes y diéresis, pero conserva la ñ
     return s.toLowerCase().replace(/ñ/g, "\u0001").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\u0001/g, "ñ")
+}
+// El teclado suele dar la tilde invertida (Martìn): en español siempre es la otra (Martín)
+function corregirTildes(s) {
+    return s.normalize("NFC").replace(/[àèìòùÀÈÌÒÙ]/g, function(c) { return "áéíóúÁÉÍÓÚ".charAt("àèìòùÀÈÌÒÙ".indexOf(c)) })
 }
 function mayuscula(s) { return s.charAt(0).toUpperCase() + s.slice(1) }
 function limpiar(s) {
@@ -181,8 +188,8 @@ function leerWikcionario(extracto) {
     }
     return idiomas.filter(function(x) { return x.etim || x.defs.length })
 }
-function buscarWikcionario(pedir, palabra, cb) {
-    var formas = [palabra.toLowerCase(), mayuscula(palabra.toLowerCase()), palabra], usadas = [], error = false
+function buscarWikcionario(pedir, palabra, original, cb) {
+    var formas = [palabra.toLowerCase(), mayuscula(palabra.toLowerCase()), palabra].concat(original ? [original.toLowerCase()] : []), usadas = [], error = false
     formas = formas.filter(function(x) { if (usadas.indexOf(x) >= 0) return false; usadas.push(x); return true })
     function probar(i) {
         if (i >= formas.length) { cb({ idiomas: [], error: error }); return }
@@ -191,7 +198,7 @@ function buscarWikcionario(pedir, palabra, cb) {
             if (e !== 200 || !j) error = true
             var p = j && j.query && j.query.pages && j.query.pages[0]
             var ids = p && p.extract ? leerWikcionario(p.extract) : []
-            if (ids.length) cb({ idiomas: ids, error: false })
+            if (ids.length) cb({ idiomas: ids, error: false, forma: formas[i] })
             else probar(i + 1)
         })
     }
@@ -206,19 +213,43 @@ function leerPaginas(j) {
                  ambigua: !!(p.pageprops && p.pageprops.disambiguation !== undefined) }
     }).filter(function(p) { return p.texto !== "" || p.ambigua })
 }
+function leerVarios(extracto) {
+    var ls = (extracto || "").split("\n"), r = []
+    for (var i = 0; i < ls.length && r.length < 8; i++) {
+        var l = prolijo(ls[i])
+        if (/^=+\s*(v[eé]ase|enlaces|referencias)/i.test(l)) break
+        if (l.length < 6 || /^=/.test(l) || /:$/.test(l)) continue
+        r.push(recortar(l, 220))
+    }
+    return r
+}
 var PROPS = "?action=query&format=json&formatversion=2&redirects=1&prop=extracts%7Cdescription%7Cpageprops&ppprop=disambiguation&exintro=1&explaintext=1&exlimit=max"
 function buscarWikipedia(pedir, texto, esFrase, cb) {
-    var titulos = esFrase ? [texto] : [texto, texto + " (nombre)"]
+    var titulos = esFrase ? [texto] : [texto, texto + " (nombre)", texto + " (apellido)"]
     pedir(WIKI + PROPS + "&titles=" + q(titulos.join("|")), function(e, t) {
         var j = json(t)
         if (e !== 200 || !j) { cb({ error: true }); return }
-        var ps = leerPaginas(j), r = {}
+        var ps = leerPaginas(j), r = {}, ambigua = ""
         for (var i = 0; i < ps.length; i++) {
-            if (ps[i].ambigua) continue
-            if (/\((nombre|apellido)\)$/.test(ps[i].titulo)) r.nombre = ps[i]
+            if (ps[i].ambigua) { ambigua = ambigua || ps[i].titulo; continue }
+            if (/\(nombre\)$/.test(ps[i].titulo)) r.nombre = ps[i]
+            else if (/\(apellido\)$/.test(ps[i].titulo)) r.apellido = ps[i]
             else r.principal = ps[i]
         }
-        if (r.principal || r.nombre) { cb(r); return }
+        if (r.principal) { cb(r); return }
+        if (ambigua) {
+            // Página con varios significados: se muestra la lista
+            pedir(WIKI + "?action=query&format=json&formatversion=2&redirects=1&prop=extracts&explaintext=1&titles=" + q(ambigua), function(e3, t3) {
+                var j3 = json(t3), p3 = j3 && j3.query && j3.query.pages && j3.query.pages[0]
+                r.varios = leerVarios(p3 && p3.extract)
+                if (r.varios.length || r.nombre || r.apellido) cb(r)
+                else cercanos()
+            })
+            return
+        }
+        if (r.nombre || r.apellido) { cb(r); return }
+        cercanos()
+        function cercanos() {
         // No hay artículo directo: lo más cercano
         pedir(WIKI + PROPS + "&generator=search&gsrlimit=4&gsrsearch=" + q(texto), function(e2, t2) {
             var j2 = json(t2)
@@ -229,6 +260,7 @@ function buscarWikipedia(pedir, texto, esFrase, cb) {
             if (c.length && sinTildes(c[0].titulo) === sinTildes(texto)) { cb({ principal: c[0] }); return }
             cb({ cercanos: c.slice(0, 2).map(function(p) { return { titulo: p.titulo, desc: p.desc, texto: recortar(p.texto, 350) } }) })
         })
+        }
     })
 }
 
@@ -240,13 +272,14 @@ var IDIOMAS = { English: "Inglés", Spanish: "Español", Portuguese: "Portugués
     "Norwegian Bokmål": "Noruego", Icelandic: "Islandés", Irish: "Irlandés", Indonesian: "Indonesio", Tagalog: "Tagalo", Esperanto: "Esperanto",
     "Classical Nahuatl": "Náhuatl clásico", Translingual: "Internacional", Hawaiian: "Hawaiano", Swahili: "Suajili", "Old English": "Inglés antiguo" }
 var ORDEN = ["Spanish", "English", "Latin", "Italian", "Portuguese", "French", "German"]
-function leerWikcionarioIngles(texto) {
+function leerWikcionarioIngles(texto, soloIngles) {
     var j = json(texto), r = []
     if (!j) return r
     for (var k in j) {
         if (!(j[k] instanceof Array)) continue
         for (var i = 0; i < j[k].length; i++) {
             var b = j[k][i], ds = []
+            if (soloIngles && b.language !== "English") continue
             for (var n = 0; n < (b.definitions || []).length && ds.length < 2; n++) {
                 var d = sinHtml(b.definitions[n].definition)
                 if (d) ds.push(d)
@@ -268,14 +301,14 @@ function traducir(pedir, texto, par, cb) {
         cb(/MYMEMORY WARNING|INVALID/i.test(r) ? "" : r)
     })
 }
-function buscarOtroIdioma(pedir, palabra, idiomas, cb) {
+function buscarOtroIdioma(pedir, palabra, original, idiomas, cb) {
     var otros = idiomas.filter(function(x) { return !/^espa[ñn]ol/i.test(x.idioma) && x.defs.length })
     if (otros.length) {
         cb({ lista: otros.slice(0, 4).map(function(x) {
             return { idioma: x.idioma, defs: x.defs.slice(0, 3).map(function(d) { return d.d }) } }) })
         return
     }
-    var formas = [palabra.toLowerCase(), mayuscula(palabra.toLowerCase())], error = false
+    var formas = [palabra.toLowerCase(), mayuscula(palabra.toLowerCase())].concat(original ? [original.toLowerCase()] : []), error = false
     function probar(i) {
         if (i >= formas.length) { cb({ lista: [], error: error }); return }
         pedir(WIKC_EN + q(formas[i].replace(/ /g, "_")) + "?redirect=true", function(e, t) {
@@ -306,15 +339,118 @@ function buscarOtroIdiomaFrase(pedir, frase, cb) {
     })
 }
 
+// ---------- Inglés: significado y pronunciación ----------
+function sonidos(ipa) {
+    // Saca lo que no es sonido: barras, puntos, enlaces, marcas opcionales
+    var s = (ipa || "").split(/[,;~]/)[0].normalize("NFD").replace(/[\u0300-\u036f\u02b0\u02d1\/\[\]().\s\u203f\u2040]/g, "").replace(/:/g, "\u02d0").replace(/'/g, "\u02c8")
+    var r = [], fuerza = false, i = 0
+    while (i < s.length) {
+        var c = s.charAt(i)
+        if (c === "\u02c8") { fuerza = true; i++; continue }
+        var hallado = null
+        for (var k = 0; k < D.sonidosIngles.length; k++) {
+            var x = D.sonidosIngles[k]
+            if (s.substr(i, x[0].length) === x[0] && (!hallado || x[0].length > hallado[0].length)) hallado = x
+        }
+        if (!hallado) { i++; continue }
+        r.push({ s: hallado[0], es: hallado[1], d: hallado[2], vocal: !!hallado[3], fuerte: fuerza && !!hallado[3] })
+        if (hallado[3]) fuerza = false
+        i += hallado[0].length
+    }
+    return r
+}
+function pronunciacion(palabra, ipa) {
+    var letras = palabra.toUpperCase().split("").filter(function(c) { return D.letrasIngles[c.toLowerCase()] })
+    var t = "Cómo se deletrea:\n" + letras.map(function(c) { return c + " (" + D.letrasIngles[c.toLowerCase()] + ")" }).join(", ") + "."
+    var ss = sonidos(ipa)
+    if (!ss.length) return t + "\n\nNo encontré su transcripción fonética."
+    var vocales = ss.filter(function(x) { return x.vocal }).length
+    // Tilde en la vocal fuerte, para que se lea con el acento correcto
+    var suena = ss.map(function(x) {
+        return x.fuerte && vocales > 1 ? x.es.replace(/[aeiou]/, function(v) { return "áéíóú".charAt("aeiou".indexOf(v)) }) : x.es
+    }).join("")
+    t += "\n\nCómo suena:\n" + suena + " (aproximado)\nFonética: /" + ipa.replace(/[\/\[\]]/g, "").trim() + "/"
+    t += "\n\nSonido por sonido:\n" + ss.map(function(x, i) {
+        return (i + 1) + ". " + (x.es ? x.es.toUpperCase() + ": " : "") + x.d + (x.fuerte && vocales > 1 ? ". Acá va la fuerza de la voz" : "") + "."
+    }).join("\n")
+    return t
+}
+function leerIngles(texto) {
+    var j = json(texto)
+    if (!(j instanceof Array) || !j.length) return null
+    var ipa = "", defs = []
+    j.forEach(function(en) {
+        var fs = (en.phonetics || []).filter(function(f) { return f.text })
+        // Se prefiere la pronunciación de Estados Unidos
+        fs.sort(function(a, b) { return (/-us\./.test(b.audio || "") ? 1 : 0) - (/-us\./.test(a.audio || "") ? 1 : 0) })
+        if (!ipa) ipa = (fs[0] && fs[0].text) || en.phonetic || ""
+        ;(en.meanings || []).forEach(function(m) {
+            var d = m.definitions && m.definitions[0] && prolijo(m.definitions[0].definition)
+            if (d && defs.length < 3) defs.push(d)
+        })
+    })
+    return defs.length ? { ipa: ipa, defs: defs } : null
+}
+function ipaDeWikcionario(texto) {
+    var j = json(texto), p = j && j.query && j.query.pages && j.query.pages[0]
+    var m = ((p && p.extract) || "").match(/(?:^|\n)== English ==\n([\s\S]*?)(?=\n== [^=]|$)/)
+    var i = m && m[1].match(/IPA[^\/\[\n]*[\/\[]([^\/\]\n]+)[\/\]]/)
+    return i ? i[1] : ""
+}
+function buscarIngles(pedir, r, cb) {
+    var p = r.palabra.toLowerCase(), lisa = sinTildes(p)
+    // El inglés casi no usa tildes: con tilde solo se busca si es un nombre o no es del español
+    if (!/^[a-z'\-]+$/.test(lisa) || (p !== lisa && r.rae.estado === "si" && !N.nombres[lisa])) { cb(null); return }
+    function completar(x) {
+        x.palabra = N.nombres[lisa] ? mayuscula(lisa) : lisa
+        function significado() {
+            traducir(pedir, x.defs.join("\n"), "en|es", function(tr) {
+                if (tr) x.defs = tr.split("\n").map(prolijo).filter(function(d) { return d !== "" })
+                else x.enIngles = true
+                cb(x)
+            })
+        }
+        if (sonidos(x.ipa).length) { significado(); return }
+        pedir(WIKC_EN_TEXTO + "?action=query&format=json&formatversion=2&redirects=1&prop=extracts&explaintext=1&titles=" + q(x.palabra), function(e, t) {
+            x.ipa = ipaDeWikcionario(t)
+            significado()
+        })
+    }
+    pedir(INGLES + q(lisa), function(e, t) {
+        var x = e === 200 ? leerIngles(t) : null
+        if (x) { completar(x); return }
+        // No está o no respondió: segunda fuente
+        var formas = N.nombres[lisa] ? [mayuscula(lisa), lisa] : [lisa]
+        function probar(i) {
+            if (i >= formas.length) { cb(null); return }
+            pedir(WIKC_EN + q(formas[i]) + "?redirect=true", function(e2, t2) {
+                var en = (e2 === 200 ? leerWikcionarioIngles(t2, true) : [])[0]
+                if (en) completar({ ipa: "", defs: en.defs })
+                else probar(i + 1)
+            })
+        }
+        probar(0)
+    })
+}
+
 // ---------- Clase de conocimiento ----------
 function clasificar(r) {
-    if (r.esFrase && !(r.wiki && r.wiki.principal)) return "frase"
+    if (r.esFrase && !(r.wiki && r.wiki.principal)) {
+        // Nombre y apellido: todas las palabras son nombres conocidos
+        var todas = partir(r.palabra).filter(function(p) { return !D.enlaces[p.toLowerCase()] })
+        return todas.length > 1 && todas.every(function(p) { var l = sinTildes(p); return N.nombres[l] || patronimico(l) }) ? "nombre" : "frase"
+    }
+    var lisa = sinTildes(r.palabra)
+    if (N.nombres[lisa] && !N.nombres[lisa][2]) return "nombre"
+    if (patronimico(lisa)) return "apellido"
     var w = r.wiki || {}, p = w.principal, es = espanol(r)
     var cls = ((r.rae && r.rae.clase) || (es && es.defs.length ? es.defs[0].c : "") || "").toLowerCase()
     var propio = /propio/.test(cls)
     if (!r.rae || r.rae.estado !== "si" || propio || r.esFrase) {
         var d = p ? sinTildes(p.desc + " | " + p.texto.slice(0, 260)) : ""
-        if (/nombre (de pila|propio)|\bapellido\b|antroponimo/.test(d) || (!p && w.nombre)) return "nombre"
+        if (/\bapellido\b/.test(d.split("|")[0])) return "apellido"
+        if (/nombre (de pila|propio)|antroponimo/.test(d) || (!p && w.nombre)) return "nombre"
+        if (!p && w.apellido) return "apellido"
         if (p && /\([^()]*\d{1,2} de [a-z]+ de \d{3,4}/.test(d)) return "persona"
         if (/\b(ciudad|capital|pais|municipio|localidad|provincia|rio|montaña|cerro|volcan|barrio|isla|continente|departamento|estado|region|comuna|pueblo|lago|oceano|partido|distrito|puente|avenida|calle|planeta|parque)\b/.test(d.split("|")[0]) ||
             /\bes (un |una |el |la )?(ciudad|capital|pais|municipio|localidad|provincia|rio|barrio|isla|estado soberano|pueblo)\b/.test(d)) return "lugar"
@@ -326,8 +462,14 @@ function clasificar(r) {
     if (/(dad|tad|ismo|cion|sion|eza|ncia|logia|sofia|tud)$/.test(sinTildes(r.palabra))) return "abstracto"
     if (D.conceptos[sinTildes(r.palabra)]) return "abstracto"
     if (cls || p) return "cosa"
-    if ((r.wikc && r.wikc.idiomas.length) || (r.otro && r.otro.lista.length)) return "extranjera"
+    if (r.ingles || (r.wikc && r.wikc.idiomas.length) || (r.otro && r.otro.lista.length)) return "extranjera"
     return "desconocida"
+}
+// Apellidos de la lista, y los terminados en -ez que vienen de un nombre conocido
+function patronimico(lisa) {
+    if (N.apellidos[lisa]) return N.apellidos[lisa]
+    var m = lisa.match(/^(.{3,})ez$/), n = m && (N.nombres[m[1]] ? m[1] : N.nombres[m[1] + "o"] ? m[1] + "o" : "")
+    return n ? "Apellido patronímico: «hijo de " + mayuscula(n) + "»." : ""
 }
 function espanol(r) {
     var ids = (r.wikc && r.wikc.idiomas) || []
@@ -335,7 +477,14 @@ function espanol(r) {
 }
 
 // ---------- Búsqueda completa ----------
-function nuevo(palabra, esFrase) { return { palabra: palabra, esFrase: esFrase, listo: false } }
+function nuevo(palabra, esFrase) { 
+    var buena = corregirTildes(palabra), r = { v: VERSION, palabra: buena, esFrase: esFrase, listo: false }
+    if (buena !== palabra) r.original = palabra
+    return r
+ }
+
+// Cambia cuando cambia lo que se guarda: descarta respuestas de versiones anteriores
+var VERSION = 2
 
 // Llena r y llama a avisar() cada vez que llega algo
 function buscar(pedir, r, avisar) {
@@ -345,16 +494,18 @@ function buscar(pedir, r, avisar) {
         avisar()
         return
     }
-    var faltan = 2
+    var faltan = r.esFrase ? 2 : 3
     function fin() { if (--faltan === 0) r.listo = true; avisar() }
     buscarWikipedia(pedir, r.palabra, r.esFrase, function(w) { r.wiki = w; fin() })
     function sigue() {
         var base = r.rae.estado === "si" && r.rae.palabra && sinTildes(r.rae.palabra) === sinTildes(r.palabra) ? r.rae.palabra : r.palabra
-        buscarWikcionario(pedir, base, function(k) {
+        buscarWikcionario(pedir, base, r.original, function(k) {
             r.wikc = k
+            // La tilde invertida era correcta: es de otro idioma (voilà, città)
+            if (r.original && k.forma === r.original.toLowerCase()) r.titulo = r.original
             if (r.rae.estado === "si") { fin(); return }
             avisar()
-            buscarOtroIdioma(pedir, r.palabra, k.idiomas, function(o) {
+            buscarOtroIdioma(pedir, r.palabra, r.original, k.idiomas, function(o) {
                 if (o.lista.length || !r.esFrase) { r.otro = o; fin(); return }
                 buscarOtroIdiomaFrase(pedir, r.palabra, function(o2) { r.otro = o2; fin() })
             })
@@ -362,7 +513,12 @@ function buscar(pedir, r, avisar) {
     }
     // La RAE no registra oraciones largas: no se gasta una consulta
     if (r.esFrase && r.palabra.split(" ").length > 4) { r.rae = { estado: "no", sugerencias: [] }; sigue() }
-    else buscarRae(pedir, r.palabra, function(x) { r.rae = x; avisar(); sigue() })
+    else buscarRae(pedir, r.palabra, function(x) {
+        r.rae = x
+        avisar()
+        if (!r.esFrase) buscarIngles(pedir, r, function(i) { r.ingles = i; fin() })
+        sigue()
+    })
 }
 function huboError(r) {
     return !!((r.rae && (r.rae.estado === "error" || r.rae.estado === "limite")) || (r.wiki && r.wiki.error) ||
@@ -374,10 +530,14 @@ function lista(defs) { return defs.map(function(d, i) { return defs.length > 1 ?
 
 function resumen(r) {
     if (r.enlace) return r.enlace
+    var lisa = sinTildes(r.palabra), nom = N.nombres[lisa]
+    if (nom && !nom[2]) return "Nombre de persona. Origen: " + nom[0] + ". Significado: " + nom[1] + "."
+    if (patronimico(lisa)) return patronimico(lisa)
     if (r.rae && r.rae.estado === "si") return r.rae.defs[0].replace(/^\([^)]*\) /, "").replace(/ Sinónimos:.*$/, "")
     var es = espanol(r)
     if (es && es.defs.length) return es.defs[0].d
     if (r.wiki && r.wiki.principal) return r.wiki.principal.desc ? mayuscula(r.wiki.principal.desc) + "." : recortar(r.wiki.principal.texto, 200)
+    if (r.wiki && r.wiki.varios && r.wiki.varios.length) return r.wiki.varios[0]
     if (r.wiki && r.wiki.nombre) return recortar(r.wiki.nombre.texto, 200)
     if (r.otro && r.otro.lista.length) return r.otro.lista[0].idioma + ": " + recortar(r.otro.lista[0].defs[0], 200)
     if (!r.listo) return "Buscando…"
@@ -386,29 +546,43 @@ function resumen(r) {
 
 function seccionEpistemologica(r) {
     var b = [], w = r.wiki || {}, es = espanol(r)
-    var propio = D.conceptos[sinTildes(r.palabra)]
+    var lisa = sinTildes(r.palabra), propio = D.conceptos[lisa], nom = N.nombres[lisa], ape = patronimico(lisa)
+    var id = clasificar(r), c = D.clases[id], palabra = mayuscula(r.titulo || r.palabra)
+    function con(t) { return t.split("{p}").join("«" + palabra + "»") }
+    // La clase puede cambiar mientras llegan datos: se muestra al final, salvo que ya sea segura
+    var segura = r.listo || (nom && !nom[2]) || ape
     if (propio) b.push(propio)
+    if (nom) b.push((nom[2] ? "También es un nombre de persona." : palabra + " es un nombre de persona.") + "\nOrigen: " + nom[0] + ".\nSignificado: " + nom[1] + ".")
+    if (ape) b.push(ape)
     if (w.principal) b.push("Qué se sabe:\n" + w.principal.texto + "\n(Wikipedia: " + w.principal.titulo + ")")
     if (w.nombre) b.push("Como nombre de persona:\n" + w.nombre.texto + "\n(Wikipedia: " + w.nombre.titulo + ")")
-    if (w.cercanos && w.cercanos.length)
-        b.push("No hay un artículo con ese título exacto. Lo más cercano que encontré:\n\n" +
-               w.cercanos.map(function(c) { return "• " + c.titulo + ": " + c.texto }).join("\n\n"))
+    if (w.apellido) b.push("Como apellido:\n" + w.apellido.texto + "\n(Wikipedia: " + w.apellido.titulo + ")")
+    if (w.varios && w.varios.length) b.push("Puede referirse a (Wikipedia):\n\n• " + w.varios.join("\n\n• "))
     var origen = (es && es.etim) || (r.rae && r.rae.origen) || ""
     if (!origen && r.wikc && r.wikc.idiomas.length && r.wikc.idiomas[0].etim)
         origen = r.wikc.idiomas[0].etim + " (" + r.wikc.idiomas[0].idioma + ")"
     if (origen) b.push("Origen de la palabra:\n" + origen)
-    if (r.listo) {
-        var id = clasificar(r), c = D.clases[id]
-        // Sin respuesta de internet no se puede afirmar que sea desconocida
-        if (id !== "desconocida" || !huboError(r)) b.push("Qué clase de conocimiento es: " + c.n + ".\n" + c.t)
-        if (w.error) b.push("Wikipedia no respondió. Revisá la conexión y volvé a buscar.")
-    } else b.push("Buscando…")
+    if (segura) {
+        if (id === "desconocida" && huboError(r)) b.push("No pude clasificar la palabra porque alguna fuente no respondió. Revisá la conexión y volvé a buscar.")
+        else {
+            b.push("Qué clase de conocimiento es: " + c.n + ".\n" + con(c.t))
+            b.push("Cómo se llega a conocer:\n" + con(c.c))
+            b.push("Qué se puede afirmar y qué no:\n" + con(c.v))
+            b.push("Para pensar:\n" + con(c.q))
+        }
+    }
+    if (w.cercanos && w.cercanos.length)
+        b.push("Artículos de Wikipedia relacionados:\n\n" + w.cercanos.map(function(x) { return "• " + x.titulo + ": " + x.texto }).join("\n\n"))
+    if (w.error) b.push("Wikipedia no respondió. Revisá la conexión y volvé a buscar.")
+    if (!r.listo) b.push("Buscando más…")
     return { titulo: "EPISTEMOLÓGICA", texto: b.join("\n\n") }
 }
 
 // Lista de {titulo, texto, numero?, sugerencias?} para la pantalla
 function secciones(r, palabras) {
-    if (r.enlace) return [{ titulo: "PALABRA DE ENLACE", texto: r.enlace + "\n\nNo nombra una cosa: sirve para unir o precisar las demás palabras." }, seccionNumero(r.palabra)]
+    // La numerología va siempre primero
+    var numero = seccionNumero(r.palabra)
+    if (r.enlace) return [numero, { titulo: "PALABRA DE ENLACE", texto: r.enlace + "\n\nNo nombra una cosa: sirve para unir o precisar las demás palabras." }]
     var ss = [seccionEpistemologica(r)]
     if (r.esFrase && palabras && palabras.length)
         // Si la frase no tiene artículo propio, su sentido sale primero de sus palabras
@@ -428,12 +602,20 @@ function secciones(r, palabras) {
         if (es && es.defs.length)
             ss.push({ titulo: "EN ESPAÑOL (WIKCIONARIO)", texto: lista(es.defs.slice(0, 6).map(function(d) { return "(" + d.c.toLowerCase() + ") " + d.d })) })
         var o = r.otro
+        // El inglés tiene su propia sección
+        if (o && r.ingles) o = { lista: o.lista.filter(function(x) { return x.idioma !== "Inglés" }), error: false }
+        if (!(r.ingles && o && !o.lista.length))
         ss.push({ titulo: "EN OTRO IDIOMA", texto: !o ? "Buscando…"
             : o.lista.length ? o.lista.map(function(x) { return x.idioma + (x.enIngles ? " (explicado en inglés)" : "") + ":\n" + lista(x.defs) }).join("\n\n")
             : o.error ? "No se pudo consultar. Revisá la conexión y volvé a buscar."
             : "No encontré significado en otro idioma." })
     }
-    ss.push(seccionNumero(r.palabra))
+    if (r.ingles) {
+        var en = r.ingles
+        ss.push({ titulo: "EN INGLÉS", texto: "La palabra " + en.palabra + " existe en inglés." +
+            "\n\nQué significa" + (en.enIngles ? " (explicado en inglés)" : "") + ":\n" + lista(en.defs) + "\n\n" + pronunciacion(en.palabra, en.ipa) })
+    }
+    ss.unshift(numero)
     return ss
 }
 function textoVoz(r, palabras) {
@@ -443,5 +625,5 @@ function textoVoz(r, palabras) {
         var x = s.titulo === "NUMEROLOGÍA" && s.numero ? "Número " + s.numero + ". " + s.texto.slice(s.texto.indexOf("Qué significa")) : s.texto
         t += s.titulo.toLowerCase() + ". " + x + " "
     })
-    return t.replace(/•/g, "")
+    return t.replace(/•/g, "").replace(/\nFonética: .*/g, "")
 }

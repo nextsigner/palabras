@@ -62,19 +62,70 @@ var conceptos = {
     "racionalismo": "Doctrina que ve en la razón la fuente principal del conocimiento y toma a la matemática como modelo. Sus grandes nombres son Descartes, Spinoza y Leibniz."
 }
 
-// Qué clase de conocimiento es, según el tipo de palabra
+// Análisis epistemológico según el tipo de palabra. {p} es la palabra buscada.
+// n: nombre de la clase; t: qué clase de saber es; c: cómo se conoce;
+// v: qué se puede afirmar y qué no; q: preguntas para pensar.
 var clases = {
-    persona: { n: "Persona", t: "Es un nombre propio que señala a un individuo. A una persona se la conoce de dos maneras: por trato directo, o por testimonios, documentos y obras. Lo que se afirma de ella es conocimiento histórico: vale lo que valgan sus fuentes." },
-    nombre: { n: "Nombre de persona", t: "Es un nombre propio: señala a alguien, no describe cómo es. Conocer el origen del nombre es un saber histórico y lingüístico sobre la palabra; no es un saber sobre quien lo lleva." },
-    lugar: { n: "Lugar", t: "Es un nombre propio que señala un punto del mundo. Se lo conoce por experiencia, al estar ahí, y por descripción: mapas, geografía e historia. Sus límites y su nombre son en parte una convención humana." },
-    accion: { n: "Acción o proceso", t: "Nombra algo que se hace o que pasa. Se lo conoce observándolo y también practicándolo: es la diferencia entre saber qué es algo y saber cómo hacerlo." },
-    cualidad: { n: "Cualidad", t: "Nombra una propiedad, algo que solo existe en otra cosa. Se la conoce comparando casos, y conviene preguntar si es medible (como el peso) o si depende de quien juzga (como lo lindo)." },
-    abstracto: { n: "Idea abstracta", t: "No se la puede señalar con el dedo: se la conoce pensando, a partir de muchos casos, y su sentido se fija con definiciones y discusión. Por eso cambia según la época y la teoría." },
-    obra: { n: "Obra o creación", t: "Es algo hecho por alguien. Se la conoce por contacto directo (leerla, verla, escucharla) y por interpretación: quién la hizo, cuándo y con qué sentido." },
-    cosa: { n: "Cosa o hecho del mundo", t: "Es un nombre común: agrupa muchos casos por sus rasgos compartidos. Se lo conoce por los sentidos y por el estudio, y la definición resume qué hace falta para entrar en el grupo." },
-    frase: { n: "Expresión de varias palabras", t: "El sentido de una frase nace de sus palabras y de cómo se combinan, pero a veces no es la suma: los refranes, los modismos y los nombres compuestos se aprenden enteros, por el uso." },
-    extranjera: { n: "Palabra de otro idioma", t: "Se la conoce por traducción: buscando en nuestra lengua algo que cumpla el mismo papel. La traducción acerca el sentido, pero no siempre lo agota, porque cada idioma reparte el mundo a su manera." },
-    desconocida: { n: "Sin clasificar", t: "No encontré con qué clasificarla. Puede ser una palabra nueva, muy local, de otro idioma o escrita de otra manera. Una palabra tiene significado cuando una comunidad la usa con algún acuerdo." }
+    persona: { n: "Persona",
+        t: "{p} señala a un individuo. Lo que se afirma de una persona es conocimiento histórico y biográfico.",
+        c: "Por trato directo, si se la conoció, o por testimonios, documentos y obras. Bertrand Russell distinguía justamente ese conocer por contacto del conocer por descripción.",
+        v: "Fechas, hechos y obras se comprueban comparando fuentes. Sus intenciones y su mundo interior se interpretan: ahí hay mejores y peores razones, no certeza.",
+        q: "¿Quién contó esto y cómo lo sabía? ¿Hay otra fuente independiente que lo confirme?" },
+    nombre: { n: "Nombre de persona",
+        t: "{p} es un nombre propio: señala a alguien, pero no lo describe. John Stuart Mill decía que los nombres propios nombran sin dar atributos; para Frege y Russell, en cambio, llevan detrás alguna descripción. Saul Kripke respondió que se fijan con un acto inicial, como el bautismo, y se transmiten de hablante en hablante.",
+        c: "Hay dos saberes distintos. Uno es sobre la palabra: su origen, su historia y su uso, que estudia la onomástica. El otro es sobre cada persona que se llama {p}, y solo se obtiene conociéndola.",
+        v: "El origen del nombre se puede fundar en documentos antiguos. En cambio, que el nombre determine el carácter de quien lo lleva no está probado: es una creencia o un símbolo.",
+        q: "¿Qué sabés realmente de alguien cuando solo sabés que se llama {p}? ¿Un nombre dice algo de quien lo lleva, o de quienes lo eligieron?" },
+    apellido: { n: "Apellido",
+        t: "{p} es un nombre de familia: señala una pertenencia y no describe a la persona. Muchos apellidos nacieron como descripción (el padre, el oficio, el lugar) y con el tiempo perdieron ese sentido.",
+        c: "Por registros, partidas, padrones y genealogías, y por la lingüística, que explica cómo cambió la palabra.",
+        v: "Se puede fundar el origen de la palabra. No se puede concluir que todos los que llevan el apellido sean parientes: el mismo apellido surgió muchas veces en lugares distintos.",
+        q: "¿Qué documento une a esta familia con aquel origen? ¿Es historia comprobada o relato familiar?" },
+    lugar: { n: "Lugar",
+        t: "{p} es un nombre propio que señala un punto del mundo. Es conocimiento geográfico e histórico.",
+        c: "Por experiencia, al estar ahí, y por descripción: mapas, mediciones, relatos e historia. Son saberes distintos: el mapa no es el territorio.",
+        v: "Su posición y sus medidas se comprueban. Sus límites, su nombre y lo que significa para su gente son en parte una convención humana y pueden cambiar.",
+        q: "¿Conocés {p} por haber estado o por lo que te contaron? ¿Qué se pierde en cada caso?" },
+    accion: { n: "Acción o proceso",
+        t: "{p} nombra algo que se hace o que pasa. Gilbert Ryle distinguió aquí dos saberes: saber qué es una cosa y saber cómo hacerla.",
+        c: "Observando casos y, sobre todo, practicando. Se puede hacer algo muy bien sin saber explicarlo, y explicarlo muy bien sin saber hacerlo.",
+        v: "Que algo ocurrió se puede atestiguar. Por qué se hizo o qué lo causó exige una explicación, que puede discutirse.",
+        q: "¿Sabés qué es {p} o sabés hacerlo? ¿Cómo te diste cuenta de que lo habías aprendido?" },
+    cualidad: { n: "Cualidad",
+        t: "{p} nombra una propiedad, algo que se da en otra cosa. Locke separó las cualidades de la cosa misma, como la forma, de las que dependen de quien percibe, como el sabor.",
+        c: "Comparando casos: se la reconoce por contraste con su contrario y con sus grados.",
+        v: "Si se puede medir, el acuerdo es alcanzable. Si depende del gusto o de los valores, se la justifica con razones y no con un instrumento.",
+        q: "¿{p} está en la cosa o en quien la mira? ¿Todos la aplicarían a los mismos casos?" },
+    abstracto: { n: "Idea abstracta",
+        t: "{p} no se puede señalar con el dedo: es una idea. Platón pensó que las ideas existen por sí mismas; el nominalismo, que solo son nombres con que agrupamos casos parecidos.",
+        c: "Pensando a partir de muchos casos, comparando ejemplos y contraejemplos, y discutiendo definiciones.",
+        v: "Se puede mostrar que una definición es contradictoria o que deja casos afuera. Es más difícil probar que una sea la única correcta, porque el sentido cambia con la época y la teoría.",
+        q: "¿Qué tienen en común todos los casos de {p}? ¿Hay un ejemplo que rompa tu definición?" },
+    obra: { n: "Obra o creación",
+        t: "{p} es algo hecho por alguien con una intención. Se la conoce como objeto y también como portadora de sentido.",
+        c: "Por contacto directo (leerla, verla, escucharla) y por interpretación: quién la hizo, cuándo, para quién. Eso estudia la hermenéutica.",
+        v: "Autor, fecha y contenido se comprueban. El significado se argumenta: hay lecturas mejor fundadas que otras, pero pocas veces una sola.",
+        q: "¿La conocés o conocés lo que se dice de ella? ¿Manda lo que quiso el autor o lo que dice la obra?" },
+    cosa: { n: "Cosa o hecho del mundo",
+        t: "{p} es un nombre común: reúne muchos casos bajo un mismo concepto. Es conocimiento empírico, nacido de la experiencia.",
+        c: "Por los sentidos, por el uso y por el estudio. La definición resume qué hace falta para entrar en el grupo.",
+        v: "Lo que se dice de {p} se puede comprobar con nuevos casos, y por eso también se puede corregir: ninguna cantidad de ejemplos cierra la cuestión para siempre, como señaló Hume.",
+        q: "¿Qué tendría que faltarle a algo para dejar de ser {p}? ¿Lo sabés por verlo o porque te lo enseñaron?" },
+    frase: { n: "Expresión de varias palabras",
+        t: "Una frase puede decir algo verdadero o falso, cosa que una palabra suelta no puede. Frege observó que el sentido del conjunto nace de sus partes y de cómo se combinan.",
+        c: "Entendiendo cada palabra, el orden y la situación en que se dice. Los refranes, los modismos y los nombres compuestos se aprenden enteros, por el uso.",
+        v: "Si afirma un hecho, hay que preguntar qué la haría verdadera y qué la haría falsa. Si expresa un deseo, una orden o una pregunta, no es verdadera ni falsa.",
+        q: "¿Qué afirma exactamente? ¿Cambia el sentido según quién la diga?" },
+    extranjera: { n: "Palabra de otro idioma",
+        t: "{p} pertenece a otra lengua. Conocerla es saber usarla entre sus hablantes, no solo tener un equivalente.",
+        c: "Por traducción y por uso. Quine mostró que siempre puede haber más de una traducción compatible con lo que se observa.",
+        v: "Se puede comprobar cómo la usan sus hablantes. La traducción acerca el sentido, pero no siempre lo agota.",
+        q: "¿Qué dice {p} que no dice ninguna palabra nuestra?" },
+    desconocida: { n: "Palabra sin registro",
+        t: "No encontré {p} en las fuentes consultadas. Eso no prueba que no exista: la falta de evidencia no es evidencia de que falte. Puede ser un nombre poco común, una palabra local, nueva o escrita de otra manera.",
+        c: "Preguntando a quien la usa: para Wittgenstein, en muchos casos el significado de una palabra es su uso en el lenguaje.",
+        v: "Se puede afirmar quién la usa, dónde y para qué. No se puede dar un significado general hasta reunir esos usos.",
+        q: "¿Dónde la escuchaste o la leíste? ¿Qué quería hacer con ella quien la dijo?" }
 }
 
 // Palabras de enlace: se explican sin consultar internet
@@ -117,3 +168,26 @@ var numeros = {
     "16": { n: "Número kármico: la caída del orgullo", t: "Habla de lo que se derrumba para volver a construirse con más humildad." },
     "19": { n: "Número kármico: el uso del poder", t: "Habla de aprender a valerse por sí mismo sin dejar de contar con los demás." }
 }
+
+// ---------- Inglés ----------
+// Nombre de cada letra, como suena para quien habla español
+var letrasIngles = { a: "ei", b: "bi", c: "si", d: "di", e: "i", f: "ef", g: "yi", h: "eich", i: "ai", j: "yei", k: "kei", l: "el", m: "em", n: "en",
+    o: "ou", p: "pi", q: "kiu", r: "ar", s: "es", t: "ti", u: "iu", v: "vi", w: "dábliu", x: "eks", y: "uai", z: "zi" }
+// Sonidos: [símbolo fonético, sonido aproximado en español, descripción, true si es vocal]
+var sonidosIngles = [
+    ["t\u0283", "ch", "como la ch de «chico»"], ["d\u0292", "y", "una d pegada a una y fuerte, como «yes» dicho con golpe: «dy»"],
+    ["e\u026a", "ei", "como «ei» en «rey»", true], ["a\u026a", "ai", "como «ai» en «aire»", true], ["\u0254\u026a", "oi", "como «oi» en «hoy»", true],
+    ["a\u028a", "au", "como «au» en «auto»", true], ["o\u028a", "ou", "una o que termina en u", true], ["\u0259\u028a", "ou", "una o que termina en u", true],
+    ["\u026a\u0259", "ia", "una i corta que termina en una vocal muy suave", true], ["e\u0259", "ea", "una e que termina en una vocal muy suave", true], ["\u028a\u0259", "ua", "una u corta que termina en una vocal muy suave", true],
+    ["\u025c\u02d0", "er", "vocal neutra larga, con la boca casi quieta", true], ["\u025d", "er", "vocal neutra pegada a una r inglesa, con la lengua hacia atrás", true], ["\u025a", "er", "vocal muy suave pegada a una r inglesa", true], ["\u025c", "e", "vocal neutra, con la boca casi quieta", true],
+    ["i\u02d0", "i", "una i larga y tensa, sonriendo", true], ["u\u02d0", "u", "una u larga, con los labios bien redondos", true], ["\u0251\u02d0", "a", "una a larga, abierta y atrás en la boca", true], ["\u0254\u02d0", "o", "una o larga y abierta", true],
+    ["\u00e6", "a", "entre la a y la e: boca abierta como para a, diciendo e", true], ["\u028c", "a", "una a corta y seca", true], ["\u0250", "a", "una a corta y suave", true], ["\u0259", "e", "vocal muy suave y corta, casi sin sonido propio (se llama schwa)", true],
+    ["\u026a", "i", "una i corta y floja, casi tirando a e", true], ["i", "i", "como la i de «sí»", true], ["\u028a", "u", "una u corta y floja", true], ["u", "u", "como la u de «tú»", true],
+    ["\u025b", "e", "como la e de «perro»", true], ["e", "e", "como la e de «mesa»", true], ["\u0251", "a", "una a abierta y atrás en la boca", true], ["\u0252", "o", "una o corta y muy abierta", true], ["\u0254", "o", "una o abierta", true], ["o", "o", "como la o de «todo»", true], ["a", "a", "como la a de «casa»", true],
+    ["\u0283", "sh", "como «sh» al pedir silencio"], ["\u0292", "zh", "como la «y» porteña sonora de «yo»"], ["\u03b8", "z", "como la z de España: la lengua entre los dientes, sin voz"], ["\u00f0", "d", "como la d suave de «dedo» (la segunda): la lengua entre los dientes, con voz"],
+    ["\u014b", "ng", "como la n de «tango», por la nariz"], ["h", "j", "una j muy suave, apenas aire"], ["w", "u", "como la u de «hueso»"], ["j", "i", "como la i de «hielo»"],
+    ["\u0279", "r", "r inglesa: la lengua va hacia atrás y no toca el paladar"], ["r", "r", "r inglesa: la lengua va hacia atrás y no toca el paladar"], ["\u027e", "r", "como la r suave de «cara»"], ["\u026b", "l", "una l oscura, con la lengua atrás"], ["l", "l", "como la l de «luna»"],
+    ["v", "v", "los dientes de arriba tocan el labio de abajo y vibra"], ["f", "f", "como la f de «foca»"], ["z", "s", "una s con vibración, como un zumbido"], ["s", "s", "como la s de «sol»"],
+    ["p", "p", "como la p de «pan», con un poco más de aire"], ["b", "b", "como la b de «barco»"], ["t", "t", "una t con la lengua detrás de los dientes, en la encía, y con aire"], ["d", "d", "una d firme, con la lengua en la encía"],
+    ["k", "k", "como la c de «casa», con un poco más de aire"], ["\u0261", "g", "como la g de «gato»"], ["g", "g", "como la g de «gato»"], ["m", "m", "como la m de «mano»"], ["n", "n", "como la n de «nota»"], ["x", "j", "como la j de «jamón»"], ["\u0294", "", "un corte seco de la voz en la garganta"]
+]
